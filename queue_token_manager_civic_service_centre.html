@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CivicFlow — Public Service Centre Queue & Token Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+    }
+    .jump-highlight {
+      animation: pulseGlow 1.6s ease-in-out 3;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation & Simulated Clock Control Bar -->
+  <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-40 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shadow-md shadow-indigo-950/50">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight">CivicFlow <span class="text-indigo-400 font-semibold">QMS</span></h1>
+            <span class="text-[11px] uppercase tracking-wider font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">Centre #04</span>
+          </div>
+          <p class="text-xs text-slate-400">Public Service Queue, Priority Dispatch & Wait-Time Analytics</p>
+        </div>
+      </div>
+
+      <!-- Simulated Clock & Time Controls -->
+      <div class="flex flex-wrap items-center gap-2 bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-2">
+        <div class="flex items-center gap-2 pr-2 border-r border-slate-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Centre Clock</div>
+            <div id="simClockDisplay" class="font-mono text-sm font-bold text-white">09:00:00 AM</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="advanceTime(2)" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 transition active:scale-95" title="Advance clock by 2 minutes">+2m</button>
+          <button onclick="advanceTime(5)" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 transition active:scale-95" title="Advance clock by 5 minutes">+5m</button>
+          <button onclick="advanceTime(15)" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95" title="Advance clock by 15 minutes">+15m</button>
+          <button id="speedToggleBtn" onclick="toggleClockSpeed()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition active:scale-95" title="Toggle 10x live clock speed">1x Speed</button>
+        </div>
+      </div>
+
+      <!-- Demo & Reset Actions -->
+      <div class="flex items-center gap-2">
+        <button onclick="loadDemoScenario()" class="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1.5 active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          Load Demo Scenario
+        </button>
+        <button onclick="resetAllData()" class="px-3 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-800 transition active:scale-95">
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="bg-slate-950/60 border-t border-slate-800/80">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 overflow-x-auto py-1.5">
+        <button onclick="switchTab('operations')" id="tab-operations" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition whitespace-nowrap">
+          1. Kiosk, Counters & Queues
+        </button>
+        <button onclick="switchTab('display')" id="tab-display" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 transition whitespace-nowrap flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+          2. Live Waiting Room TV Board
+        </button>
+        <button onclick="switchTab('analytics')" id="tab-analytics" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 transition whitespace-nowrap">
+          3. Wait-Time Analytics & Completed Log
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Global Edge-Case & System Notification Banner -->
+  <div id="alertContainer" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 space-y-2"></div>
+
+  <!-- Unassigned Service Category Warning Bar (Dynamic Edge-Case Detector) -->
+  <div id="unassignedServiceBar" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-2 hidden"></div>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 flex-1">
+
+    <!-- ==================== VIEW 1: OPERATIONS (KIOSK + COUNTERS + QUEUES) ==================== -->
+    <section id="view-operations" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left Column: Walk-In Token Kiosk & Edge Case Simulator (4 cols) -->
+        <div class="lg:col-span-4 space-y-5">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-4 text-white">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold flex items-center gap-2">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
+                  Visitor Token Kiosk
+                </h2>
+                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full font-medium">Walk-In Intake</span>
+              </div>
+              <p class="text-xs text-indigo-100 mt-1">Register service category, priority tier, and issue unique sequential token.</p>
+            </div>
+
+            <form id="tokenForm" onsubmit="handleIssueToken(event)" class="p-5 space-y-4">
+              <!-- Visitor Name (Optional) -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Visitor Name <span class="text-slate-400 font-normal">(Optional)</span></label>
+                <input type="text" id="visitorName" placeholder="e.g., Ananya Sharma" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition" />
+              </div>
+
+              <!-- Service Category -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Service Category</label>
+                <div class="grid grid-cols-1 gap-2" id="serviceSelector">
+                  <label class="cursor-pointer flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/60">
+                    <div class="flex items-center gap-2.5">
+                      <input type="radio" name="serviceType" value="GEN" checked class="text-indigo-600 focus:ring-indigo-500" />
+                      <div>
+                        <div class="text-xs font-bold text-slate-800">General Inquiry & Certificates</div>
+                        <div class="text-[11px] text-slate-500">Prefix: GEN • Avg 4m</div>
+                      </div>
+                    </div>
+                    <span id="badge-counter-GEN" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Active</span>
+                  </label>
+
+                  <label class="cursor-pointer flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/60">
+                    <div class="flex items-center gap-2.5">
+                      <input type="radio" name="serviceType" value="DOC" class="text-indigo-600 focus:ring-indigo-500" />
+                      <div>
+                        <div class="text-xs font-bold text-slate-800">Document Verification</div>
+                        <div class="text-[11px] text-slate-500">Prefix: DOC • Avg 8m</div>
+                      </div>
+                    </div>
+                    <span id="badge-counter-DOC" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Active</span>
+                  </label>
+
+                  <label class="cursor-pointer flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/60">
+                    <div class="flex items-center gap-2.5">
+                      <input type="radio" name="serviceType" value="BIL" class="text-indigo-600 focus:ring-indigo-500" />
+                      <div>
+                        <div class="text-xs font-bold text-slate-800">Billing, Tax & Fee Payments</div>
+                        <div class="text-[11px] text-slate-500">Prefix: BIL • Avg 5m</div>
+                      </div>
+                    </div>
+                    <span id="badge-counter-BIL" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Active</span>
+                  </label>
+
+                  <label class="cursor-pointer flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/60">
+                    <div class="flex items-center gap-2.5">
+                      <input type="radio" name="serviceType" value="LIC" class="text-indigo-600 focus:ring-indigo-500" />
+                      <div>
+                        <div class="text-xs font-bold text-slate-800">License & Permit Renewal</div>
+                        <div class="text-[11px] text-slate-500">Prefix: LIC • Avg 10m</div>
+                      </div>
+                    </div>
+                    <span id="badge-counter-LIC" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">No Counter</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Priority Category -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Priority Category</label>
+                <div class="grid grid-cols-3 gap-2">
+                  <label class="cursor-pointer text-center p-2 rounded-xl border border-slate-200 hover:bg-slate-50 has-[:checked]:border-slate-800 has-[:checked]:bg-slate-800 has-[:checked]:text-white transition">
+                    <input type="radio" name="priorityLevel" value="1" checked class="sr-only" />
+                    <div class="text-xs font-bold">Standard</div>
+                    <div class="text-[10px] opacity-75">Tier 3 (FIFO)</div>
+                  </label>
+                  <label class="cursor-pointer text-center p-2 rounded-xl border border-amber-200 bg-amber-50/40 hover:bg-amber-50 has-[:checked]:border-amber-600 has-[:checked]:bg-amber-500 has-[:checked]:text-white transition">
+                    <input type="radio" name="priorityLevel" value="2" class="sr-only" />
+                    <div class="text-xs font-bold">Senior / PWD</div>
+                    <div class="text-[10px] opacity-80">Tier 2 Priority</div>
+                  </label>
+                  <label class="cursor-pointer text-center p-2 rounded-xl border border-rose-200 bg-rose-50/40 hover:bg-rose-50 has-[:checked]:border-rose-600 has-[:checked]:bg-rose-600 has-[:checked]:text-white transition">
+                    <input type="radio" name="priorityLevel" value="3" class="sr-only" />
+                    <div class="text-xs font-bold">Urgent / VIP</div>
+                    <div class="text-[10px] opacity-80">Tier 1 Jump</div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Optional Custom Token Override (To test Duplicate Token edge case) -->
+              <div class="pt-1 border-t border-slate-100">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] font-semibold text-slate-500">Custom Token ID <span class="font-normal">(Duplicate Test)</span></label>
+                  <button type="button" onclick="fillExistingTokenForTest()" class="text-[11px] text-indigo-600 hover:underline font-medium">Test Duplicate ID</button>
+                </div>
+                <input type="text" id="customTokenInput" placeholder="Leave blank for auto-sequence (e.g. GEN-101)" class="w-full px-3 py-1.5 text-xs font-mono uppercase rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+
+              <button type="submit" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 active:scale-[0.99]">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                Generate & Enqueue Token
+              </button>
+            </form>
+          </div>
+
+          <!-- Edge-Case Quick Trigger Card -->
+          <div class="bg-slate-800 text-slate-200 rounded-2xl p-4 shadow-sm border border-slate-700">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+              Edge-Case Stress Tests
+            </h3>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="simulatePriorityJumpEdgeCase()" class="p-2 text-left rounded-xl bg-slate-700/80 hover:bg-slate-700 border border-slate-600 transition">
+                <div class="text-xs font-bold text-amber-300">1. Priority Jump</div>
+                <div class="text-[10px] text-slate-400">VIP arrives into busy queue</div>
+              </button>
+              <button onclick="simulateDuplicateTokenEdgeCase()" class="p-2 text-left rounded-xl bg-slate-700/80 hover:bg-slate-700 border border-slate-600 transition">
+                <div class="text-xs font-bold text-rose-300">2. Duplicate Token</div>
+                <div class="text-[10px] text-slate-400">Attempt colliding ID entry</div>
+              </button>
+              <button onclick="simulateEmptyCallEdgeCase()" class="p-2 text-left rounded-xl bg-slate-700/80 hover:bg-slate-700 border border-slate-600 transition">
+                <div class="text-xs font-bold text-sky-300">3. Empty Queue Call</div>
+                <div class="text-[10px] text-slate-400">Call next when 0 waiting</div>
+              </button>
+              <button onclick="simulateNoCounterEdgeCase()" class="p-2 text-left rounded-xl bg-slate-700/80 hover:bg-slate-700 border border-slate-600 transition">
+                <div class="text-xs font-bold text-purple-300">4. Unserved Category</div>
+                <div class="text-[10px] text-slate-400">Ticket with 0 open counters</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Service Counters + Live Priority Queues (8 cols) -->
+        <div class="lg:col-span-8 space-y-6">
+
+          <!-- Service Counters Desk Panel -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Service Counters & Dispatch Control</h2>
+                <p class="text-xs text-slate-500">Counters pull highest-priority eligible tokens matching assigned services. Toggle status or service mapping anytime.</p>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> <span id="openCountersCount">3</span> Open
+                </span>
+              </div>
+            </div>
+
+            <div id="countersGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Counter Cards Injected via JS -->
+            </div>
+          </div>
+
+          <!-- Active Priority Queues by Service Category -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Live Priority Queues by Service</h2>
+                <p class="text-xs text-slate-500">Sorted automatically: <span class="font-semibold text-rose-600">Urgent (T1)</span> → <span class="font-semibold text-amber-600">Senior/PWD (T2)</span> → <span class="font-semibold text-slate-700">Standard (T3)</span>, then FIFO arrival.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
+                  Total Waiting: <span id="totalWaitingBadge" class="font-bold text-indigo-600">0</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- Service Queue Columns -->
+            <div id="serviceQueuesContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Service Queue Cards Injected via JS -->
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: LIVE WAITING ROOM TV DISPLAY ==================== -->
+    <section id="view-display" class="hidden space-y-6">
+      <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-800">
+        <div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-800">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-indigo-400">Public Waiting Area Display</span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">Now Serving & Next in Line</h2>
+          </div>
+          <div class="text-right">
+            <div id="tvClockDisplay" class="font-mono text-2xl sm:text-3xl font-bold text-emerald-400">09:00:00 AM</div>
+            <div class="text-xs text-slate-400 mt-0.5">Please proceed to your assigned counter when your token flashes</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
+          <!-- Left: Now Serving Counters (7 cols) -->
+          <div class="lg:col-span-7 space-y-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Active Counters — Now Serving</h3>
+            <div id="tvNowServingList" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <!-- TV Counter Cards -->
+            </div>
+          </div>
+
+          <!-- Right: Up Next Priority Lineup (5 cols) -->
+          <div class="lg:col-span-5 bg-slate-800/70 rounded-2xl p-5 border border-slate-700/80">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400">Next Eligible Tokens (All Queues)</h3>
+              <span class="text-[11px] text-slate-400">Priority Ordered</span>
+            </div>
+            <div id="tvUpNextList" class="space-y-2.5">
+              <!-- TV Up Next Rows -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: ANALYTICS & COMPLETED HISTORY ==================== -->
+    <section id="view-analytics" class="hidden space-y-6">
+      <!-- Top KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <div class="text-xs font-semibold text-slate-500">Overall Avg Wait Time</div>
+          <div id="kpiAvgWait" class="text-2xl font-extrabold text-slate-900 mt-1">0.0 min</div>
+          <div id="kpiWaitSubtext" class="text-[11px] text-slate-400 mt-1">Across all served & waiting tokens</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <div class="text-xs font-semibold text-slate-500">Priority vs. Standard Wait</div>
+          <div id="kpiPriorityCompare" class="text-lg font-extrabold text-indigo-600 mt-1">0.0m vs 0.0m</div>
+          <div class="text-[11px] text-slate-400 mt-1">Tier 1-2 Priority vs Tier 3 Standard</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <div class="text-xs font-semibold text-slate-500">Tokens Served Today</div>
+          <div id="kpiServedCount" class="text-2xl font-extrabold text-emerald-600 mt-1">0</div>
+          <div id="kpiAvgServiceDur" class="text-[11px] text-slate-400 mt-1">Avg handling time: 0.0 min</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <div class="text-xs font-semibold text-slate-500">Longest Current Wait</div>
+          <div id="kpiMaxWait" class="text-2xl font-extrabold text-amber-600 mt-1">0 min</div>
+          <div id="kpiMaxWaitToken" class="text-[11px] text-slate-400 mt-1">No visitors waiting</div>
+        </div>
+      </div>
+
+      <!-- Service Category Breakdown Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Service Category Performance & Queue Depth</h3>
+            <p class="text-xs text-slate-500">Real-time queue length, active counter coverage, and average waiting times per service.</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-5">Service Category</th>
+                <th class="py-3 px-4">Open Counters</th>
+                <th class="py-3 px-4">Queue Length</th>
+                <th class="py-3 px-4">Est. Clear Time</th>
+                <th class="py-3 px-4">Avg Wait (Waiting)</th>
+                <th class="py-3 px-4">Avg Wait (Served)</th>
+                <th class="py-3 px-4">Completed</th>
+              </tr>
+            </thead>
+            <tbody id="analyticsServiceTable" class="divide-y divide-slate-100 text-sm">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Completed & Active Token Audit Log -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Service Completion & Token Audit Log</h3>
+            <p class="text-xs text-slate-500">Full lifecycle timestamps (Arrival → Called → Completed) for accountability.</p>
+          </div>
+          <span id="completedBadgeCount" class="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1 rounded-full">0 Records</span>
+        </div>
+        <div class="overflow-x-auto max-h-96 custom-scrollbar">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-slate-50 shadow-sm">
+              <tr class="text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-5">Token ID</th>
+                <th class="py-3 px-4">Visitor</th>
+                <th class="py-3 px-4">Service</th>
+                <th class="py-3 px-4">Priority</th>
+                <th class="py-3 px-4">Arrival</th>
+                <th class="py-3 px-4">Called</th>
+                <th class="py-3 px-4">Wait Time</th>
+                <th class="py-3 px-4">Service Dur.</th>
+                <th class="py-3 px-4">Counter / Status</th>
+              </tr>
+            </thead>
+            <tbody id="auditLogTable" class="divide-y divide-slate-100 text-xs">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // DATA MODEL & CONFIGURATION
+    // =========================================================================
+
+    const SERVICES = {
+      GEN: { code: 'GEN', name: 'General Inquiry & Certificates', short: 'General Inquiry', avgMins: 4, color: 'indigo' },
+      DOC: { code: 'DOC', name: 'Document Verification', short: 'Document Verif.', avgMins: 8, color: 'sky' },
+      BIL: { code: 'BIL', name: 'Billing, Tax & Fee Payments', short: 'Billing & Tax', avgMins: 5, color: 'emerald' },
+      LIC: { code: 'LIC', name: 'License & Permit Renewal', short: 'License Renewal', avgMins: 10, color: 'purple' }
+    };
+
+    const PRIORITY_META = {
+      3: { level: 3, label: 'Urgent / VIP', badgeClass: 'bg-rose-100 text-rose-800 border-rose-200', dotClass: 'bg-rose-500', codeTag: 'U' },
+      2: { level: 2, label: 'Senior / PWD', badgeClass: 'bg-amber-100 text-amber-800 border-amber-200', dotClass: 'bg-amber-500', codeTag: 'P' },
+      1: { level: 1, label: 'Standard', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200', dotClass: 'bg-slate-400', codeTag: '' }
+    };
+
+    // Application State
+    let state = {
+      // Simulated clock starts today at 09:00:00 AM
+      simTimeMs: new Date().setHours(9, 0, 0, 0),
+      clockMultiplier: 1, // 1x or 10x
+      sequences: { GEN: 100, DOC: 100, BIL: 100, LIC: 100 },
+      tokens: [], // All tokens: { id, visitorName, serviceCode, priority, arrivalMs, calledMs, completedMs, status: 'waiting'|'serving'|'completed', counterId, jumpedAhead }
+      counters: [
+        { id: 1, name: 'Counter 1', officer: 'R. Kulkarni', isOpen: true, services: ['GEN', 'BIL'], currentTokenId: null },
+        { id: 2, name: 'Counter 2', officer: 'M. Nair', isOpen: true, services: ['DOC'], currentTokenId: null },
+        { id: 3, name: 'Counter 3', officer: 'S. Verma', isOpen: true, services: ['GEN', 'DOC', 'BIL'], currentTokenId: null },
+        { id: 4, name: 'Counter 4', officer: 'A. Deshmukh', isOpen: false, services: ['LIC'], currentTokenId: null }
+      ],
+      activeTab: 'operations'
+    };
+
+    // =========================================================================
+    // TIME & FORMATTING HELPERS
+    // =========================================================================
+
+    function formatClock(ms) {
+      const d = new Date(ms);
+      return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+    }
+
+    function formatShortTime(ms) {
+      if (!ms) return '—';
+      const d = new Date(ms);
+      return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    }
+
+    function diffMinutes(startMs, endMs) {
+      return Math.max(0, (endMs - startMs) / 60000);
+    }
+
+    function formatDuration(mins) {
+      if (mins < 1) {
+        const secs = Math.round(mins * 60);
+        return `${secs}s`;
+      }
+      return `${mins.toFixed(1)}m`;
+    }
+
+    function advanceTime(minutes) {
+      state.simTimeMs += minutes * 60 * 1000;
+      renderAll();
+      showToast(`Clock advanced by +${minutes} minutes (${formatShortTime(state.simTimeMs)}). Wait times updated.`, 'info');
+    }
+
+    function toggleClockSpeed() {
+      state.clockMultiplier = state.clockMultiplier === 1 ? 15 : 1;
+      const btn = document.getElementById('speedToggleBtn');
+      if (state.clockMultiplier > 1) {
+        btn.textContent = '15x Fast';
+        btn.className = 'px-2.5 py-1.5 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 transition active:scale-95';
+        showToast('Live clock accelerated to 15x speed (1 real sec = 15 sim secs).', 'info');
+      } else {
+        btn.textContent = '1x Speed';
+        btn.className = 'px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition active:scale-95';
+      }
+    }
+
+    // Live ticker interval
+    setInterval(() => {
+      state.simTimeMs += 1000 * state.clockMultiplier;
+      document.getElementById('simClockDisplay').textContent = formatClock(state.simTimeMs);
+      document.getElementById('tvClockDisplay').textContent = formatClock(state.simTimeMs);
+      // Refresh dynamic wait times every second smoothly
+      updateLiveWaitTimersOnly();
+    }, 1000);
+
+    function updateLiveWaitTimersOnly() {
+      document.querySelectorAll('[data-arrival-ms]').forEach(el => {
+        const arrivalMs = Number(el.getAttribute('data-arrival-ms'));
+        const mins = diffMinutes(arrivalMs, state.simTimeMs);
+        el.textContent = formatDuration(mins);
+      });
+    }
+
+    // =========================================================================
+    // CORE QUEUE & PRIORITY LOGIC
+    // =========================================================================
+
+    /**
+     * Comparator for Priority Queue:
+     * 1. Higher priority level first (3 = Urgent > 2 = Senior/PWD > 1 = Standard)
+     * 2. Earlier arrival timestamp first (FIFO within same priority tier)
+     */
+    function priorityQueueComparator(a, b) {
+      if (b.priority !== a.priority) {
+        return b.priority - a.priority;
+      }
+      return a.arrivalMs - b.arrivalMs;
+    }
+
+    function getWaitingTokensForService(serviceCode) {
+      return state.tokens
+        .filter(t => t.status === 'waiting' && t.serviceCode === serviceCode)
+        .sort(priorityQueueComparator);
+    }
+
+    function getAllWaitingTokensSorted() {
+      return state.tokens
+        .filter(t => t.status === 'waiting')
+        .sort(priorityQueueComparator);
+    }
+
+    function getOpenCountersForService(serviceCode) {
+      return state.counters.filter(c => c.isOpen && c.services.includes(serviceCode));
+    }
+
+    function isDuplicateTokenId(tokenId) {
+      const normalized = tokenId.trim().toUpperCase();
+      return state.tokens.some(t => t.id.toUpperCase() === normalized);
+    }
+
+    function generateNextTokenId(serviceCode, priorityLevel) {
+      state.sequences[serviceCode] += 1;
+      const tag = PRIORITY_META[priorityLevel].codeTag;
+      return `${serviceCode}-${tag}${state.sequences[serviceCode]}`;
+    }
+
+    // =========================================================================
+    // REQUIREMENT 1: TOKEN GENERATION & REGISTRATION (+ EDGE CASES)
+    // =========================================================================
+
+    function handleIssueToken(e) {
+      e.preventDefault();
+      const serviceCode = document.querySelector('input[name="serviceType"]:checked').value;
+      const priority = Number(document.querySelector('input[name="priorityLevel"]:checked').value);
+      const visitorNameInput = document.getElementById('visitorName');
+      const customTokenInput = document.getElementById('customTokenInput');
+
+      const visitorName = visitorNameInput.value.trim() || `Walk-In Visitor`;
+      let tokenId = customTokenInput.value.trim().toUpperCase();
+
+      if (tokenId) {
+        // EDGE CASE: Duplicate Token Check
+        if (isDuplicateTokenId(tokenId)) {
+          showToast(`Duplicate Token Blocked: "${tokenId}" already exists in the system! Please use a unique ID or leave blank for auto-generation.`, 'error');
+          customTokenInput.focus();
+          customTokenInput.select();
+          return;
+        }
+      } else {
+        tokenId = generateNextTokenId(serviceCode, priority);
+        // Safety loop in case a manual token collided with sequence
+        while (isDuplicateTokenId(tokenId)) {
+          tokenId = generateNextTokenId(serviceCode, priority);
+        }
+      }
+
+      // Check existing queue before inserting to detect Priority Jump edge case
+      const existingQueue = getWaitingTokensForService(serviceCode);
+      const lowerPriorityAhead = existingQueue.filter(t => t.priority < priority);
+      const jumpedAhead = priority > 1 && lowerPriorityAhead.length > 0;
+
+      const newToken = {
+        id: tokenId,
+        visitorName,
+        serviceCode,
+        priority,
+        arrivalMs: state.simTimeMs,
+        calledMs: null,
+        completedMs: null,
+        status: 'waiting',
+        counterId: null,
+        jumpedAhead
+      };
+
+      state.tokens.push(newToken);
+
+      // Clear inputs
+      visitorNameInput.value = '';
+      customTokenInput.value = '';
+
+      // Check Edge Case: Service category has no open counter
+      const activeCounters = getOpenCountersForService(serviceCode);
+
+      if (activeCounters.length === 0) {
+        showToast(
+          `Token ${tokenId} issued, WARNING: "${SERVICES[serviceCode].short}" currently has 0 active counters! Visitors will wait until a counter opens.`,
+          'warning'
+        );
+      } else if (jumpedAhead) {
+        showToast(
+          `Priority Dispatch: ${PRIORITY_META[priority].label} token ${tokenId} jumped ahead of ${lowerPriorityAhead.length} lower-priority visitor(s) in ${SERVICES[serviceCode].short}!`,
+          'priority'
+        );
+      } else {
+        showToast(`Token ${tokenId} (${SERVICES[serviceCode].short} • ${PRIORITY_META[priority].label}) registered at ${formatShortTime(state.simTimeMs)}.`, 'success');
+      }
+
+      renderAll();
+    }
+
+    // =========================================================================
+    // REQUIREMENT 3: CALL NEXT ELIGIBLE TOKEN & COMPLETE SERVICE
+    // =========================================================================
+
+    function callNextForCounter(counterId) {
+      const counter = state.counters.find(c => c.id === counterId);
+      if (!counter) return;
+
+      if (!counter.isOpen) {
+        showToast(`${counter.name} is currently CLOSED. Open the counter before calling visitors.`, 'error');
+        return;
+      }
+
+      if (counter.currentTokenId) {
+        showToast(`${counter.name} is currently serving ${counter.currentTokenId}. Complete the current service first.`, 'warning');
+        return;
+      }
+
+      if (counter.services.length === 0) {
+        showToast(`${counter.name} has no service categories assigned! Enable at least one service tag on the counter.`, 'error');
+        return;
+      }
+
+      // Find all waiting tokens eligible for this counter's assigned services, sorted by Priority then Arrival
+      const eligibleTokens = state.tokens
+        .filter(t => t.status === 'waiting' && counter.services.includes(t.serviceCode))
+        .sort(priorityQueueComparator);
+
+      // EDGE CASE: No waiting visitors
+      if (eligibleTokens.length === 0) {
+        const serviceNames = counter.services.map(s => SERVICES[s].short).join(', ');
+        showToast(`No Waiting Visitors: Queue is empty for ${counter.name}'s assigned services (${serviceNames}).`, 'info');
+        return;
+      }
+
+      const nextToken = eligibleTokens[0];
+      nextToken.status = 'serving';
+      nextToken.calledMs = state.simTimeMs;
+      nextToken.counterId = counter.id;
+      nextToken.jumpedAhead = false;
+      counter.currentTokenId = nextToken.id;
+
+      const waitMins = diffMinutes(nextToken.arrivalMs, nextToken.calledMs);
+      showToast(
+        `Now Serving: ${nextToken.id} (${PRIORITY_META[nextToken.priority].label}) called to ${counter.name} after ${formatDuration(waitMins)} wait.`,
+        'success'
+      );
+
+      renderAll();
+    }
+
+    function completeServiceForCounter(counterId) {
+      const counter = state.counters.find(c => c.id === counterId);
+      if (!counter || !counter.currentTokenId) return;
+
+      const token = state.tokens.find(t => t.id === counter.currentTokenId);
+      if (token) {
+        // Ensure at least 0.5m service duration if user clicks immediately without advancing clock
+        if (state.simTimeMs <= token.calledMs) {
+          state.simTimeMs += 60 * 1000;
+        }
+        token.status = 'completed';
+        token.completedMs = state.simTimeMs;
+        const serviceDur = diffMinutes(token.calledMs, token.completedMs);
+        showToast(`Completed: Token ${token.id} finished at ${counter.name} (Service duration: ${formatDuration(serviceDur)}).`, 'success');
+      }
+
+      counter.currentTokenId = null;
+      renderAll();
+    }
+
+    // =========================================================================
+    // COUNTER CONFIGURATION & EDGE CASE CONTROLS
+    // =========================================================================
+
+    function toggleCounterStatus(counterId) {
+      const counter = state.counters.find(c => c.id === counterId);
+      if (!counter) return;
+
+      if (counter.isOpen && counter.currentTokenId) {
+        showToast(`Cannot close ${counter.name} while actively serving token ${counter.currentTokenId}. Complete service first.`, 'warning');
+        return;
+      }
+
+      counter.isOpen = !counter.isOpen;
+      showToast(`${counter.name} is now ${counter.isOpen ? 'OPEN' : 'CLOSED'}.`, counter.isOpen ? 'success' : 'info');
+      renderAll();
+    }
+
+    function toggleCounterService(counterId, serviceCode) {
+      const counter = state.counters.find(c => c.id === counterId);
+      if (!counter) return;
+
+      if (counter.services.includes(serviceCode)) {
+        counter.services = counter.services.filter(s => s !== serviceCode);
+      } else {
+        counter.services.push(serviceCode);
+      }
+      renderAll();
+    }
+
+    function quickAssignCounterToService(serviceCode) {
+      // Find first closed counter or Counter 4 to open & assign this service
+      let target = state.counters.find(c => c.services.includes(serviceCode) && !c.isOpen)
+                || state.counters.find(c => !c.isOpen)
+                || state.counters[state.counters.length - 1];
+
+      target.isOpen = true;
+      if (!target.services.includes(serviceCode)) {
+        target.services.push(serviceCode);
+      }
+      showToast(`${target.name} opened and assigned to handle ${SERVICES[serviceCode].name}!`, 'success');
+      renderAll();
+    }
+
+    // =========================================================================
+    // EDGE-CASE SIMULATORS & DEMO SCENARIO
+    // =========================================================================
+
+    function fillExistingTokenForTest() {
+      const existing = state.tokens[0];
+      const input = document.getElementById('customTokenInput');
+      if (existing) {
+        input.value = existing.id;
+        showToast(`Populated existing token "${existing.id}" into Custom Token field. Click "Generate & Enqueue" to verify duplicate rejection.`, 'info');
+      } else {
+        input.value = 'GEN-101';
+        showToast('No tokens exist yet. Issue one token first, then test duplicate ID.', 'info');
+      }
+    }
+
+    function simulatePriorityJumpEdgeCase() {
+      // Ensure at least 2 standard tokens exist in DOC
+      if (getWaitingTokensForService('DOC').length === 0) {
+        state.tokens.push({
+          id: generateNextTokenId('DOC', 1),
+          visitorName: 'Rahul Mehta',
+          serviceCode: 'DOC',
+          priority: 1,
+          arrivalMs: state.simTimeMs - 9 * 60000,
+          calledMs: null,
+          completedMs: null,
+          status: 'waiting',
+          counterId: null,
+          jumpedAhead: false
+        });
+        state.tokens.push({
+          id: generateNextTokenId('DOC', 1),
+          visitorName: 'Priya Nair',
+          serviceCode: 'DOC',
+          priority: 1,
+          arrivalMs: state.simTimeMs - 5 * 60000,
+          calledMs: null,
+          completedMs: null,
+          status: 'waiting',
+          counterId: null,
+          jumpedAhead: false
+        });
+      }
+
+      // Now inject an Urgent (Tier 3) visitor into DOC
+      const urgentId = generateNextTokenId('DOC', 3);
+      const lowerCount = getWaitingTokensForService('DOC').filter(t => t.priority < 3).length;
+      state.tokens.push({
+        id: urgentId,
+        visitorName: 'Dr. Kavita Rao (Emergency)',
+        serviceCode: 'DOC',
+        priority: 3,
+        arrivalMs: state.simTimeMs,
+        calledMs: null,
+        completedMs: null,
+        status: 'waiting',
+        counterId: null,
+        jumpedAhead: lowerCount > 0
+      });
+
+      showToast(
+        `Edge Case Triggered — Priority Jump: Urgent token ${urgentId} arrived while ${lowerCount} visitor(s) were waiting in Document Verification and jumped to #1!`,
+        'priority'
+      );
+      renderAll();
+    }
+
+    function simulateDuplicateTokenEdgeCase() {
+      if (state.tokens.length === 0) {
+        loadDemoScenario();
+      }
+      const dupId = state.tokens[0].id;
+      document.getElementById('customTokenInput').value = dupId;
+      showToast(
+        `Edge Case Triggered — Duplicate Token Rejected: Attempted to register duplicate ID "${dupId}". System preserved queue integrity and blocked collision.`,
+        'error'
+      );
+    }
+
+    function simulateEmptyCallEdgeCase() {
+      // Find a counter whose services currently have 0 waiting tokens, or clear BIL
+      let emptyCounter = state.counters.find(c => c.isOpen && !c.currentTokenId && state.tokens.filter(t => t.status === 'waiting' && c.services.includes(t.serviceCode)).length === 0);
+      if (!emptyCounter) {
+        // Temporarily set Counter 4 to LIC with 0 waiting if empty, or show alert for an empty service
+        const emptyService = Object.keys(SERVICES).find(code => getWaitingTokensForService(code).length === 0) || 'BIL';
+        state.tokens = state.tokens.filter(t => !(t.status === 'waiting' && t.serviceCode === emptyService));
+        emptyCounter = state.counters[0];
+        emptyCounter.isOpen = true;
+        emptyCounter.currentTokenId = null;
+        emptyCounter.services = [emptyService];
+        renderAll();
+      }
+      callNextForCounter(emptyCounter.id);
+    }
+
+    function simulateNoCounterEdgeCase() {
+      // Ensure Counter 4 (LIC) is closed and issue a LIC token
+      const c4 = state.counters.find(c => c.id === 4);
+      if (c4 && !c4.currentTokenId) {
+        c4.isOpen = false;
+      }
+      state.counters.forEach(c => {
+        if (c.id !== 4) c.services = c.services.filter(s => s !== 'LIC');
+      });
+
+      const licId = generateNextTokenId('LIC', 2);
+      state.tokens.push({
+        id: licId,
+        visitorName: 'Vikram Singh (Senior)',
+        serviceCode: 'LIC',
+        priority: 2,
+        arrivalMs: state.simTimeMs,
+        calledMs: null,
+        completedMs: null,
+        status: 'waiting',
+        counterId: null,
+        jumpedAhead: false
+      });
+
+      showToast(
+        `Edge Case Triggered — No Active Counter: Token ${licId} issued for License Renewal, which has 0 open counters! Use the warning banner to assign a counter.`,
+        'warning'
+      );
+      renderAll();
+    }
+
+    function loadDemoScenario() {
+      const base = new Date().setHours(9, 30, 0, 0);
+      state.simTimeMs = base;
+      state.clockMultiplier = 1;
+      state.sequences = { GEN: 103, DOC: 103, BIL: 102, LIC: 101 };
+
+      state.counters = [
+        { id: 1, name: 'Counter 1', officer: 'R. Kulkarni', isOpen: true, services: ['GEN', 'BIL'], currentTokenId: 'GEN-101' },
+        { id: 2, name: 'Counter 2', officer: 'M. Nair', isOpen: true, services: ['DOC'], currentTokenId: 'DOC-101' },
+        { id: 3, name: 'Counter 3', officer: 'S. Verma', isOpen: true, services: ['GEN', 'DOC', 'BIL'], currentTokenId: null },
+        { id: 4, name: 'Counter 4', officer: 'A. Deshmukh', isOpen: false, services: ['LIC'], currentTokenId: null }
+      ];
+
+      state.tokens = [
+        // Completed tokens for realistic analytics
+        { id: 'BIL-100', visitorName: 'Neha Gupta', serviceCode: 'BIL', priority: 1, arrivalMs: base - 25 * 60000, calledMs: base - 20 * 60000, completedMs: base - 15 * 60000, status: 'completed', counterId: 1, jumpedAhead: false },
+        { id: 'DOC-100', visitorName: 'Arjun Menon', serviceCode: 'DOC', priority: 2, arrivalMs: base - 22 * 60000, calledMs: base - 19 * 60000, completedMs: base - 11 * 60000, status: 'completed', counterId: 2, jumpedAhead: false },
+
+        // Currently Serving
+        { id: 'GEN-101', visitorName: 'Deepak Joshi', serviceCode: 'GEN', priority: 1, arrivalMs: base - 12 * 60000, calledMs: base - 4 * 60000, completedMs: null, status: 'serving', counterId: 1, jumpedAhead: false },
+        { id: 'DOC-101', visitorName: 'Meera Krishnan', serviceCode: 'DOC', priority: 1, arrivalMs: base - 14 * 60000, calledMs: base - 6 * 60000, completedMs: null, status: 'serving', counterId: 2, jumpedAhead: false },
+
+        // Waiting in DOC (Demonstrating Priority Jump!)
+        { id: 'DOC-102', visitorName: 'Suresh Babu', serviceCode: 'DOC', priority: 1, arrivalMs: base - 10 * 60000, calledMs: null, completedMs: null, status: 'waiting', counterId: null, jumpedAhead: false },
+        { id: 'DOC-P103', visitorName: 'Lakshmi Devi (Senior)', serviceCode: 'DOC', priority: 2, arrivalMs: base - 3 * 60000, calledMs: null, completedMs: null, status: 'waiting', counterId: null, jumpedAhead: true },
+
+        // Waiting in GEN & BIL
+        { id: 'GEN-102', visitorName: 'Karan Malhotra', serviceCode: 'GEN', priority: 1, arrivalMs: base - 8 * 60000, calledMs: null, completedMs: null, status: 'waiting', counterId: null, jumpedAhead: false },
+        { id: 'GEN-U103', visitorName: 'Inspector R. Rao (Urgent)', serviceCode: 'GEN', priority: 3, arrivalMs: base - 1 * 60000, calledMs: null, completedMs: null, status: 'waiting', counterId: null, jumpedAhead: true },
+        { id: 'BIL-101', visitorName: 'Fatima Sheikh', serviceCode: 'BIL', priority: 1, arrivalMs: base - 7 * 60000, calledMs: null, completedMs: null, status: 'waiting', counterId: null, jumpedAhead: false },
+        { id: 'BIL-102', visitorName: 'T. Subramanian', serviceCode: 'BIL', priority: 1, arrivalMs: base - 4 * 60000, calledMs: null, completedMs: null, status: 'waiting', counterId: null, jumpedAhead: false },
+
+        // Waiting in LIC (Edge Case: No Open Counter!)
+        { id: 'LIC-101', visitorName: 'Gautam Hegde', serviceCode: 'LIC', priority: 1, arrivalMs: base - 6 * 60000, calledMs: null, completedMs: null, status: 'waiting', counterId: null, jumpedAhead: false }
+      ];
+
+      showToast('Demo Scenario Loaded: Active counters, priority jumps (DOC-P103, GEN-U103), completed metrics, and an unstaffed LIC queue are ready.', 'success');
+      renderAll();
+    }
+
+    function resetAllData() {
+      state.simTimeMs = new Date().setHours(9, 0, 0, 0);
+      state.clockMultiplier = 1;
+      state.sequences = { GEN: 100, DOC: 100, BIL: 100, LIC: 100 };
+      state.tokens = [];
+      state.counters = [
+        { id: 1, name: 'Counter 1', officer: 'R. Kulkarni', isOpen: true, services: ['GEN', 'BIL'], currentTokenId: null },
+        { id: 2, name: 'Counter 2', officer: 'M. Nair', isOpen: true, services: ['DOC'], currentTokenId: null },
+        { id: 3, name: 'Counter 3', officer: 'S. Verma', isOpen: true, services: ['GEN', 'DOC', 'BIL'], currentTokenId: null },
+        { id: 4, name: 'Counter 4', officer: 'A. Deshmukh', isOpen: false, services: ['LIC'], currentTokenId: null }
+      ];
+      document.getElementById('speedToggleBtn').textContent = '1x Speed';
+      showToast('All queues, tokens, and counters reset to initial state.', 'info');
+      renderAll();
+    }
+
+    // =========================================================================
+    // UI RENDERING & NOTIFICATIONS
+    // =========================================================================
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['operations', 'display', 'analytics'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.classList.add('bg-indigo-600', 'text-white');
+          btn.classList.remove('text-slate-300', 'hover:bg-slate-800');
+        } else {
+          view.classList.add('hidden');
+          btn.classList.remove('bg-indigo-600', 'text-white');
+          btn.classList.add('text-slate-300', 'hover:bg-slate-800');
+        }
+      });
+      renderAll();
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('alertContainer');
+      const styles = {
+        success: 'bg-emerald-50 border-emerald-300 text-emerald-900',
+        error: 'bg-rose-50 border-rose-300 text-rose-900',
+        warning: 'bg-amber-50 border-amber-300 text-amber-900',
+        priority: 'bg-purple-50 border-purple-300 text-purple-900',
+        info: 'bg-sky-50 border-sky-300 text-sky-900'
+      };
+      const icons = {
+        success: '✓',
+        error: '✕',
+        warning: '⚠',
+        priority: '⚡',
+        info: 'ℹ'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-sm text-xs font-medium transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <div class="flex items-center gap-2.5">
+          <span class="w-5 h-5 rounded-full bg-white/80 flex items-center justify-center font-bold shrink-0">${icons[type] || 'ℹ'}</span>
+          <span>${message}</span>
+        </div>
+        <button onclick="this.parentElement.remove()" class="text-slate-500 hover:text-slate-800 font-bold px-1.5">✕</button>
+      `;
+
+      // Keep max 2 alerts visible so UI stays clean
+      while (container.children.length >= 2) {
+        container.removeChild(container.firstChild);
+      }
+      container.appendChild(toast);
+    }
+
+    function renderUnassignedServiceWarnings() {
+      const bar = document.getElementById('unassignedServiceBar');
+      const unservedWithWaiting = Object.keys(SERVICES).filter(code => {
+        const waitingCount = getWaitingTokensForService(code).length;
+        const openCounters = getOpenCountersForService(code).length;
+        return waitingCount > 0 && openCounters === 0;
+      });
+
+      // Also update kiosk service badges
+      Object.keys(SERVICES).forEach(code => {
+        const badge = document.getElementById(`badge-counter-${code}`);
+        if (!badge) return;
+        const openCount = getOpenCountersForService(code).length;
+        if (openCount > 0) {
+          badge.textContent = `${openCount} Counter${openCount > 1 ? 's' : ''}`;
+          badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+        } else {
+          badge.textContent = 'No Counter';
+          badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+        }
+      });
+
+      if (unservedWithWaiting.length === 0) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      bar.innerHTML = unservedWithWaiting.map(code => {
+        const count = getWaitingTokensForService(code).length;
+        return `
+          <div class="bg-rose-600 text-white px-4 py-2.5 rounded-xl shadow-md flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-white/20 font-bold uppercase tracking-wider">Attention</span>
+              <span><strong>${SERVICES[code].name}</strong> has <strong>${count} waiting visitor(s)</strong>, but <strong>0 active counters</strong> assigned!</span>
+            </div>
+            <button onclick="quickAssignCounterToService('${code}')" class="px-3 py-1.5 rounded-lg bg-white text-rose-700 hover:bg-rose-50 font-bold shadow-sm transition active:scale-95">
+              + Assign & Open Counter Now
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCounters() {
+      const grid = document.getElementById('countersGrid');
+      const openCount = state.counters.filter(c => c.isOpen).length;
+      document.getElementById('openCountersCount').textContent = openCount;
+
+      grid.innerHTML = state.counters.map(counter => {
+        const currentToken = counter.currentTokenId ? state.tokens.find(t => t.id === counter.currentTokenId) : null;
+        const eligibleCount = state.tokens.filter(t => t.status === 'waiting' && counter.services.includes(t.serviceCode)).length;
+
+        const servicePills = Object.keys(SERVICES).map(code => {
+          const active = counter.services.includes(code);
+          return `
+            <button
+              type="button"
+              onclick="toggleCounterService(${counter.id}, '${code}')"
+              class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+                active
+                  ? 'bg-indigo-600 text-white border-indigo-600'
+                  : 'bg-slate-50 text-slate-400 border-slate-200 hover:border-slate-300'
+              }"
+              title="Click to toggle ${SERVICES[code].name} for ${counter.name}"
+            >${code}</button>
+          `;
+        }).join('');
+
+        return `
+          <div class="rounded-2xl border ${counter.isOpen ? 'border-slate-200 bg-white' : 'border-slate-200/70 bg-slate-50 opacity-80'} p-4 flex flex-col justify-between transition shadow-xs">
+            <div>
+              <!-- Header -->
+              <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-sm text-slate-900">${counter.name}</span>
+                    <span class="text-[11px] text-slate-400">• ${counter.officer}</span>
+                  </div>
+                  <div class="flex items-center gap-1 mt-1.5">
+                    ${servicePills}
+                  </div>
+                </div>
+                <button
+                  onclick="toggleCounterStatus(${counter.id})"
+                  class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                    counter.isOpen
+                      ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                      : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                  }"
+                >
+                  ${counter.isOpen ? '● OPEN' : '○ CLOSED'}
+                </button>
+              </div>
+
+              <!-- Current Active Token Display -->
+              <div class="my-3">
+                ${currentToken ? `
+                  <div class="p-3 rounded-xl bg-indigo-50/80 border border-indigo-200 flex items-center justify-between">
+                    <div>
+                      <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Now Serving</div>
+                      <div class="font-mono text-lg font-extrabold text-indigo-950">${currentToken.id}</div>
+                      <div class="text-xs text-slate-600 truncate max-w-[160px]">${currentToken.visitorName}</div>
+                    </div>
+                    <div class="text-right">
+                      <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${PRIORITY_META[currentToken.priority].badgeClass}">
+                        ${PRIORITY_META[currentToken.priority].label}
+                      </span>
+                      <div class="text-[11px] text-slate-500 mt-1">
+                        Svc time: <span class="font-mono font-semibold text-slate-700" data-arrival-ms="${currentToken.calledMs}">${formatDuration(diffMinutes(currentToken.calledMs, state.simTimeMs))}</span>
+                      </div>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center">
+                    <div class="text-xs font-semibold text-slate-400">${counter.isOpen ? 'Counter Idle — Ready for Next Visitor' : 'Counter Closed'}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${counter.isOpen ? `${eligibleCount} eligible visitor(s) waiting` : 'Open counter to resume dispatch'}</div>
+                  </div>
+                `}
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="pt-1">
+              ${currentToken ? `
+                <button
+                  onclick="completeServiceForCounter(${counter.id})"
+                  class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5 active:scale-[0.99]"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  Complete Service & Log
+                </button>
+              ` : `
+                <button
+                  onclick="callNextForCounter(${counter.id})"
+                  class="w-full py-2 px-3 rounded-xl ${
+                    counter.isOpen && eligibleCount > 0
+                      ? 'bg-slate-900 hover:bg-indigo-600 text-white shadow-sm'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-500'
+                  } text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-[0.99]"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
+                  Call Next Eligible ${eligibleCount > 0 ? `(${eligibleCount})` : ''}
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderServiceQueues() {
+      const container = document.getElementById('serviceQueuesContainer');
+      const totalWaiting = state.tokens.filter(t => t.status === 'waiting').length;
+      document.getElementById('totalWaitingBadge').textContent = totalWaiting;
+
+      container.innerHTML = Object.keys(SERVICES).map(code => {
+        const svc = SERVICES[code];
+        const queue = getWaitingTokensForService(code);
+        const openCounters = getOpenCountersForService(code);
+        const avgWait = queue.length > 0
+          ? queue.reduce((acc, t) => acc + diffMinutes(t.arrivalMs, state.simTimeMs), 0) / queue.length
+          : 0;
+
+        const queueRows = queue.length > 0 ? queue.map((token, idx) => {
+          const waitMins = diffMinutes(token.arrivalMs, state.simTimeMs);
+          const pMeta = PRIORITY_META[token.priority];
+          return `
+            <div class="flex items-center justify-between p-2.5 rounded-xl border ${
+              token.jumpedAhead ? 'border-amber-400 bg-amber-50/50 jump-highlight' : 'border-slate-100 bg-slate-50/70'
+            } hover:bg-white transition">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px] flex items-center justify-center shrink-0">#${idx + 1}</span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-mono text-xs font-extrabold text-slate-900">${token.id}</span>
+                    <span class="text-[10px] font-bold px-1.5 py-0.2 rounded border ${pMeta.badgeClass}">${pMeta.label}</span>
+                    ${token.jumpedAhead ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-amber-500 text-white">Jumped</span>` : ''}
+                  </div>
+                  <div class="text-[11px] text-slate-500 truncate">${token.visitorName} • Arr. ${formatShortTime(token.arrivalMs)}</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0 pl-2">
+                <div class="text-xs font-mono font-bold ${waitMins >= 10 ? 'text-rose-600' : 'text-slate-700'}" data-arrival-ms="${token.arrivalMs}">
+                  ${formatDuration(waitMins)}
+                </div>
+                <div class="text-[10px] text-slate-400">waiting</div>
+              </div>
+            </div>
+          `;
+        }).join('') : `
+          <div class="py-8 text-center text-xs text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+            No visitors waiting in ${svc.short}
+          </div>
+        `;
+
+        return `
+          <div class="rounded-2xl border ${openCounters.length === 0 && queue.length > 0 ? 'border-rose-300 ring-2 ring-rose-100' : 'border-slate-200'} p-4 bg-white flex flex-col">
+            <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-extrabold px-2 py-0.5 rounded bg-slate-900 text-white">${code}</span>
+                  <h3 class="text-xs font-bold text-slate-800">${svc.short}</h3>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-1">
+                  ${openCounters.length > 0
+                    ? `Handled by: ${openCounters.map(c => c.name).join(', ')}`
+                    : `<span class="text-rose-600 font-semibold">⚠ 0 Counters Assigned</span>`
+                  }
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs font-bold text-slate-800">${queue.length} <span class="font-normal text-slate-400">in queue</span></div>
+                <div class="text-[11px] text-slate-500">Avg wait: <span class="font-semibold">${formatDuration(avgWait)}</span></div>
+              </div>
+            </div>
+            <div class="space-y-2 max-h-60 overflow-y-auto custom-scrollbar pr-1">
+              ${queueRows}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPublicTvBoard() {
+      const nowServingEl = document.getElementById('tvNowServingList');
+      const upNextEl = document.getElementById('tvUpNextList');
+
+      nowServingEl.innerHTML = state.counters.map(c => {
+        const token = c.currentTokenId ? state.tokens.find(t => t.id === c.currentTokenId) : null;
+        return `
+          <div class="rounded-2xl p-5 border ${
+            token
+              ? 'bg-gradient-to-br from-indigo-600 to-indigo-800 border-indigo-400/50 shadow-lg'
+              : 'bg-slate-800/60 border-slate-700/70'
+          }">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold uppercase tracking-wider ${token ? 'text-indigo-200' : 'text-slate-400'}">${c.name}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-full ${c.isOpen ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-700 text-slate-400'}">
+                ${c.isOpen ? 'OPEN' : 'CLOSED'}
+              </span>
+            </div>
+            <div class="mt-3">
+              ${token ? `
+                <div class="font-mono text-3xl sm:text-4xl font-extrabold text-white tracking-tight">${token.id}</div>
+                <div class="text-xs text-indigo-100 mt-1">${SERVICES[token.serviceCode].name}</div>
+              ` : `
+                <div class="font-mono text-2xl font-bold text-slate-500">— — —</div>
+                <div class="text-xs text-slate-500 mt-1">${c.isOpen ? 'Please wait for call' : 'Counter closed'}</div>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const upcoming = getAllWaitingTokensSorted().slice(0, 7);
+      if (upcoming.length === 0) {
+        upNextEl.innerHTML = `<div class="py-10 text-center text-sm text-slate-400">All queues are currently clear.</div>`;
+      } else {
+        upNextEl.innerHTML = upcoming.map((t, i) => `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-slate-700/80">
+            <div class="flex items-center gap-3">
+              <span class="w-6 h-6 rounded-full bg-slate-800 text-slate-300 text-xs font-bold flex items-center justify-center">${i + 1}</span>
+              <div>
+                <div class="font-mono text-base font-extrabold text-white">${t.id}</div>
+                <div class="text-[11px] text-slate-400">${SERVICES[t.serviceCode].short}</div>
+              </div>
+            </div>
+            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${
+              t.priority === 3 ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' :
+              t.priority === 2 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' :
+              'bg-slate-700 text-slate-300'
+            }">${PRIORITY_META[t.priority].label}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderAnalytics() {
+      const waitingTokens = state.tokens.filter(t => t.status === 'waiting');
+      const servedOrServing = state.tokens.filter(t => t.status === 'serving' || t.status === 'completed');
+      const completedTokens = state.tokens.filter(t => t.status === 'completed');
+
+      // Overall Wait Time (for served/serving: calledMs - arrivalMs; for waiting: simTimeMs - arrivalMs)
+      const allWaitSamples = state.tokens.map(t => {
+        const end = t.calledMs ? t.calledMs : state.simTimeMs;
+        return { wait: diffMinutes(t.arrivalMs, end), priority: t.priority };
+      });
+
+      const overallAvgWait = allWaitSamples.length > 0
+        ? allWaitSamples.reduce((s, x) => s + x.wait, 0) / allWaitSamples.length
+        : 0;
+
+      const prioSamples = allWaitSamples.filter(x => x.priority > 1);
+      const stdSamples = allWaitSamples.filter(x => x.priority === 1);
+      const avgPrioWait = prioSamples.length ? prioSamples.reduce((s, x) => s + x.wait, 0) / prioSamples.length : 0;
+      const avgStdWait = stdSamples.length ? stdSamples.reduce((s, x) => s + x.wait, 0) / stdSamples.length : 0;
+
+      const avgSvcDur = completedTokens.length > 0
+        ? completedTokens.reduce((s, t) => s + diffMinutes(t.calledMs, t.completedMs), 0) / completedTokens.length
+        : 0;
+
+      let maxWait = 0;
+      let maxToken = null;
+      waitingTokens.forEach(t => {
+        const w = diffMinutes(t.arrivalMs, state.simTimeMs);
+        if (w >= maxWait) {
+          maxWait = w;
+          maxToken = t;
+        }
+      });
+
+      document.getElementById('kpiAvgWait').textContent = formatDuration(overallAvgWait);
+      document.getElementById('kpiPriorityCompare').textContent = `${formatDuration(avgPrioWait)} vs ${formatDuration(avgStdWait)}`;
+      document.getElementById('kpiServedCount').textContent = completedTokens.length;
+      document.getElementById('kpiAvgServiceDur').textContent = `Avg handling time: ${formatDuration(avgSvcDur)}`;
+      document.getElementById('kpiMaxWait').textContent = formatDuration(maxWait);
+      document.getElementById('kpiMaxWaitToken').textContent = maxToken ? `${maxToken.id} (${SERVICES[maxToken.serviceCode].short})` : 'No visitors waiting';
+
+      // Service Breakdown Table
+      const tbody = document.getElementById('analyticsServiceTable');
+      tbody.innerHTML = Object.keys(SERVICES).map(code => {
+        const svc = SERVICES[code];
+        const openC = getOpenCountersForService(code).length;
+        const q = getWaitingTokensForService(code);
+        const served = servedOrServing.filter(t => t.serviceCode === code);
+        const completed = completedTokens.filter(t => t.serviceCode === code);
+
+        const avgWaitingNow = q.length > 0
+          ? q.reduce((s, t) => s + diffMinutes(t.arrivalMs, state.simTimeMs), 0) / q.length
+          : 0;
+        const avgServedWait = served.length > 0
+          ? served.reduce((s, t) => s + diffMinutes(t.arrivalMs, t.calledMs), 0) / served.length
+          : 0;
+
+        const estClearMins = openC > 0 ? (q.length * svc.avgMins) / openC : null;
+
+        return `
+          <tr class="hover:bg-slate-50/80">
+            <td class="py-3.5 px-5">
+              <div class="font-bold text-slate-900">${svc.name}</div>
+              <div class="text-[11px] text-slate-400">Prefix: ${code} • Benchmark: ${svc.avgMins}m/visitor</div>
+            </td>
+            <td class="py-3.5 px-4">
+              ${openC > 0
+                ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">${openC} Open</span>`
+                : `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">0 Open</span>`
+              }
+            </td>
+            <td class="py-3.5 px-4 font-bold text-slate-800">${q.length}</td>
+            <td class="py-3.5 px-4 text-xs font-medium ${estClearMins === null && q.length > 0 ? 'text-rose-600 font-bold' : 'text-slate-600'}">
+              ${estClearMins === null ? (q.length > 0 ? 'Blocked (No Counter)' : '0.0m') : formatDuration(estClearMins)}
+            </td>
+            <td class="py-3.5 px-4 font-mono text-xs font-semibold text-amber-700">${formatDuration(avgWaitingNow)}</td>
+            <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-700">${formatDuration(avgServedWait)}</td>
+            <td class="py-3.5 px-4 font-bold text-emerald-700">${completed.length}</td>
+          </tr>
+        `;
+      }).join('');
+
+      // Audit Log Table
+      const logBody = document.getElementById('auditLogTable');
+      document.getElementById('completedBadgeCount').textContent = `${state.tokens.length} Records`;
+      const sortedHistory = [...state.tokens].sort((a, b) => b.arrivalMs - a.arrivalMs);
+
+      if (sortedHistory.length === 0) {
+        logBody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">No token activity recorded yet.</td></tr>`;
+      } else {
+        logBody.innerHTML = sortedHistory.map(t => {
+          const waitEnd = t.calledMs || state.simTimeMs;
+          const waitDur = diffMinutes(t.arrivalMs, waitEnd);
+          const svcDur = t.completedMs ? formatDuration(diffMinutes(t.calledMs, t.completedMs)) : (t.status === 'serving' ? 'In progress' : '—');
+          const statusBadge =
+            t.status === 'completed' ? 'bg-emerald-100 text-emerald-800' :
+            t.status === 'serving' ? 'bg-indigo-100 text-indigo-800' :
+            'bg-amber-100 text-amber-800';
+
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-5 font-mono font-bold text-slate-900">${t.id}</td>
+              <td class="py-2.5 px-4 text-slate-700">${t.visitorName}</td>
+              <td class="py-2.5 px-4 font-semibold text-slate-600">${t.serviceCode}</td>
+              <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded text-[10px] font-bold border ${PRIORITY_META[t.priority].badgeClass}">${PRIORITY_META[t.priority].label}</span></td>
+              <td class="py-2.5 px-4 font-mono text-slate-500">${formatShortTime(t.arrivalMs)}</td>
+              <td class="py-2.5 px-4 font-mono text-slate-500">${formatShortTime(t.calledMs)}</td>
+              <td class="py-2.5 px-4 font-mono font-bold text-slate-800">${formatDuration(waitDur)}</td>
+              <td class="py-2.5 px-4 font-mono text-slate-600">${svcDur}</td>
+              <td class="py-2.5 px-4">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${statusBadge}">
+                  ${t.counterId ? `C${t.counterId} • ` : ''}${t.status}
+                </span>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderAll() {
+      document.getElementById('simClockDisplay').textContent = formatClock(state.simTimeMs);
+      document.getElementById('tvClockDisplay').textContent = formatClock(state.simTimeMs);
+      renderUnassignedServiceWarnings();
+      renderCounters();
+      renderServiceQueues();
+      renderPublicTvBoard();
+      renderAnalytics();
+    }
+
+    // Initialize on load with Demo Scenario so queues, priority jumps, and analytics are immediately interactive
+    window.addEventListener('DOMContentLoaded', () => {
+      loadDemoScenario();
+    });
+  </script>
+</body>
+</html>
